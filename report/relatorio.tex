@@ -1,0 +1,348 @@
+\documentclass[11pt,a4paper]{article}
+
+% Adaptado do template_artigo_portugues.tex fornecido pelo professor.
+% Este arquivo compila em PDFLaTeX sem -shell-escape e sem minted.
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{lmodern}
+\usepackage{geometry}
+\geometry{a4paper,top=2.5cm,bottom=2.5cm,left=2.0cm,right=2.0cm}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{booktabs,tabularx,array}
+\usepackage{graphicx}
+% As 11 imagens devem ficar em uma pasta chamada "capturas" ao lado deste .tex.
+\graphicspath{{capturas/}}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{tcolorbox}
+\usepackage{fancyhdr}
+\usepackage{listings}
+\usepackage{caption}
+\usepackage{microtype}
+\usepackage[colorlinks=true,linkcolor=ufopred,citecolor=deepnavy,urlcolor=ufopred]{hyperref}
+
+% Paleta e estilo do template institucional.
+\definecolor{ufopred}{RGB}{140,29,36}
+\definecolor{deepnavy}{RGB}{20,35,60}
+\definecolor{lightgray}{RGB}{245,247,250}
+\definecolor{darkslate}{RGB}{30,40,50}
+\definecolor{codebg}{RGB}{247,249,251}
+\pagestyle{fancy}
+\fancyhf{}
+\setlength{\headheight}{14pt}
+\lhead{\textcolor{darkslate}{\small Computação Gráfica -- BCC327}}
+\rhead{\textcolor{darkslate}{\small \textbf{Plataforma CCO/UFOP} --- TP1 2026.2}}
+\cfoot{\thepage}
+\tcbuselibrary{skins,breakable}
+\setlist[itemize]{leftmargin=*,itemsep=2pt,topsep=3pt}
+\setlist[enumerate]{leftmargin=*,itemsep=2pt,topsep=3pt}
+\captionsetup{font=small,labelfont=bf,skip=5pt}
+\lstset{basicstyle=\ttfamily\footnotesize,backgroundcolor=\color{codebg},
+  frame=single,rulecolor=\color{gray!45},breaklines=true,columns=fullflexible,
+  keepspaces=true,showstringspaces=false,tabsize=4,xleftmargin=1em,xrightmargin=1em}
+\newcommand{\arquivo}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\alg}[1]{\textsc{#1}}
+
+\begin{document}
+\begin{center}
+ {\LARGE\bfseries\textcolor{ufopred}{Visualização, Rasterização e Recorte de Árvores Arteriais CCO em Duas e Três Dimensões}}\\[0.35cm]
+ {\large\textbf{Jaderley Fonseca Marins Junior}$^{1}$}\\[0.18cm]
+ {\small $^{1}$Departamento de Computação (DECOM) --- Universidade Federal de Ouro Preto (UFOP)}\\[0.08cm]
+ {\small Disciplina: BCC327 -- Computação Gráfica (2026.2) \quad Professor: Rafael Alves Bonfim de Queiroz}\\[0.1cm]
+ {\small \textit{Outros integrantes e e-mails institucionais: preencher, caso existam.}}
+\end{center}
+
+\begin{tcolorbox}[colback=lightgray,colframe=deepnavy,arc=3pt,title=\textbf{RESUMO},fonttitle=\bfseries]
+\small
+\textbf{Contexto:} modelos vasculares obtidos por \emph{Constrained Constructive Optimization} (CCO) oferecem estruturas geométricas apropriadas à demonstração de técnicas de Computação Gráfica. 
+\textbf{Objetivo:} desenvolver uma aplicação integrada para leitura, visualização, transformação, rasterização e recorte de árvores arteriais CCO em 2D e 3D. 
+\textbf{Metodologia:} os dados VTK são interpretados por um leitor próprio; vasos 2D são representados por faixas e vasos 3D por malhas cilíndricas. Foram implementados Bresenham, Scanline Fill, supersampling 8$\times$8, Cohen--Sutherland, Liang--Barsky e Sutherland--Hodgman. GLFW e OpenGL oferecem janela, entrada, transformações matriciais, projeções e renderização. 
+\textbf{Resultados:} os doze modelos fornecidos foram processados, e uma suíte de 18 testes automatizados foi executada com sucesso. Em 2.000 segmentos pseudoaleatórios, as implementações de Cohen--Sutherland e Liang--Barsky produziram resultados equivalentes dentro das tolerâncias adotadas. 
+\textbf{Conclusão:} o protótipo reúne os sete módulos previstos no TP1. A execução em Windows foi confirmada pelo responsável pelo projeto, e as capturas de tela documentam a interface e os modos implementados.
+
+\vspace{0.2cm}
+\textbf{Palavras-chave:} Computação Gráfica; CCO; VTK; OpenGL; Rasterização; Recorte de Segmentos; Visualização 3D.
+\end{tcolorbox}
+
+\section{Introdução}
+O método \emph{Constrained Constructive Optimization} (CCO) é utilizado na construção computacional de árvores vasculares sintéticas \cite{schreiner1993}. Neste trabalho, as árvores não são geradas novamente: são utilizados modelos previamente disponibilizados em arquivos VTK, com pontos, conectividade e raios de segmentos. A contribuição do projeto está no processamento gráfico desses dados, conforme o enunciado do Trabalho Prático 1 da disciplina BCC327 \cite{enunciado}.
+
+O objetivo é reunir em uma única aplicação a visualização de árvores arteriais em duas e três dimensões, a manipulação geométrica e a demonstração de algoritmos clássicos. Os requisitos foram organizados em sete modos: (1) visualização 2D; (2) rasterização de retas; (3) preenchimento de polígonos; (4) comparação de antialiasing; (5) recorte de retas; (6) recorte de polígonos; e (7) visualização 3D. Os modos são selecionados pelas teclas F1 a F7.
+
+O desenvolvimento utilizou Python, GLFW e PyOpenGL, com algoritmos clássicos codificados diretamente em Python. A separação entre código próprio e serviços fornecidos pela API é discutida ao longo do artigo.
+
+\section{Fundamentação Teórica}
+\subsection{Representação geométrica das árvores CCO}
+Uma árvore pode ser representada por um conjunto de pontos $P=\{p_i\}$, um conjunto de segmentos $E=\{(i,j)\}$ e um raio $r_e>0$ para cada segmento. O arquivo VTK legado do tipo \texttt{POLYDATA}, em formato ASCII, contém os blocos \texttt{POINTS}, \texttt{LINES} e \texttt{CELL\_DATA}. Neste conjunto de dados, o atributo \texttt{SCALARS raio} pertence às células/segmentos, não aos pontos.
+
+Em duas dimensões, todos os pontos dos modelos fornecidos têm $z=0$; nos modelos tridimensionais, a coordenada $z$ varia. O programa conserva as três coordenadas na leitura e escolhe a representação adequada ao modo selecionado. A visualização utiliza cores e espessuras proporcionais ao raio, sem interpretar os valores como grandezas de pressão ou vazão.
+
+\subsection{Transformações e coordenadas de câmera}
+As transformações homogêneas de um objeto consistem em translação $T$, rotação $R$ e escala $S$. Para vetores-coluna, a sequência de chamadas \texttt{glTranslatef}, \texttt{glRotatef} e \texttt{glScalef} configura
+\begin{equation}
+ \mathbf{p}'=T\,R\,S\,\mathbf{p},
+ \label{eq:trs}
+\end{equation}
+isto é, a escala atua primeiro sobre o ponto, seguida da rotação e da translação. A matriz de observação transforma coordenadas de mundo em coordenadas da câmera. A matriz de projeção determina como essas coordenadas são convertidas em uma imagem.
+
+Na projeção ortográfica, a escala aparente não varia com a profundidade; na perspectiva, objetos mais distantes ocupam menor área projetada. O modo tridimensional permite alternar entre essas projeções em tempo real.
+
+\subsection{Rasterização, aliasing e recorte}
+A rasterização converte descrições geométricas contínuas em pixels discretos. O algoritmo de Bresenham seleciona pixels de uma reta usando atualizações de erro inteiro; Scanline Fill identifica intervalos internos a polígonos em linhas horizontais. A discretização pode produzir serrilhado (\emph{aliasing}), amenizado por amostragem múltipla e estimativas de cobertura.
+
+O recorte descarta partes de segmentos ou polígonos que ficam fora de uma região de interesse. Cohen--Sutherland utiliza códigos de região; Liang--Barsky calcula intervalos válidos de um parâmetro da reta; Sutherland--Hodgman recorta polígonos sucessivamente contra as bordas da janela.
+
+\section{Metodologia e Arquitetura da Aplicação}
+\subsection{Tecnologias e organização do software}
+A implementação está dividida nos arquivos da Tabela~\ref{tab:arquitetura}. Essa divisão mantém a parte matemática testável mesmo quando não há ambiente gráfico disponível.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Organização principal do código-fonte.}\label{tab:arquitetura}
+\begin{tabularx}{\textwidth}{>{\footnotesize}l X}
+\toprule
+\textnormal{Arquivo} & Responsabilidade \\
+\midrule
+\arquivo{main.py} & Ponto de entrada da aplicação. \\
+\arquivo{src/app.py} & Estado, callbacks e alternância entre os modos F1--F7. \\
+\arquivo{src/vtk_loader.py} & Leitura e validação dos arquivos VTK ASCII. \\
+\arquivo{src/drawing.py} & Funções auxiliares de desenho 2D e textos. \\
+\arquivo{src/algorithms.py} & Algoritmos didáticos de rasterização, antialiasing e recorte. \\
+\arquivo{src/geometry3d.py} & Vetores, normalização e referenciais locais dos vasos. \\
+\arquivo{src/viewer3d.py} & Malhas tubulares, iluminação, câmera e projeções. \\
+\arquivo{src/viewer3d_math.py} & Vistas 3D predefinidas. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\noindent\textbf{Tecnologias:} GLFW administra janela, teclado e mouse; PyOpenGL expõe funções OpenGL/GLU; o programa utiliza o perfil de compatibilidade do OpenGL, com primitivas legadas e \emph{display lists}. O código dos algoritmos didáticos não invoca rotinas prontas de recorte ou rasterização.
+
+\subsection{Leitura e validação do formato VTK}
+O leitor \arquivo{src/vtk_loader.py} carrega a estrutura de pontos, identifica células do tipo linha com dois vértices, preserva o índice de conectividade e associa o raio de \texttt{CELL\_DATA} ao segmento correspondente. Também verifica índices, quantidades e valores inválidos. A busca dos modelos parte da pasta do projeto, não do diretório corrente do terminal.
+
+O cabeçalho abaixo ilustra a organização de um dos conjuntos disponíveis; as reticências indicam conteúdo omitido:
+\begin{lstlisting}
+# vtk DataFile Version 3.0
+vtk output
+ASCII
+DATASET POLYDATA
+POINTS 512 float
+0.0000000 0.0500000 0.0000000
+...
+LINES 511 1533
+2 0 10
+...
+CELL_DATA 511
+SCALARS raio float
+LOOKUP_TABLE default
+1.1937057
+...
+\end{lstlisting}
+
+A contagem de valores em \texttt{CELL\_DATA} corresponde ao número de células declarado. O leitor não pretende processar genericamente todos os formatos VTK: seu escopo são modelos \texttt{POLYDATA} legados, ASCII, estruturados como os arquivos da atividade.
+
+\subsection{Primitivas, raios e mapa de cores}
+No modo F1, cada segmento 2D entre $A$ e $B$ é expandido em um quadrilátero: definem-se a direção unitária $\mathbf{d}=(B-A)/\|B-A\|$ e a normal no plano $\mathbf{n}=(-d_y,d_x)$. Os vértices são
+\begin{equation}
+ A\pm r_v\mathbf{n},\qquad B\pm r_v\mathbf{n},\quad
+ r_v=k_r\,r_e,
+ \label{eq:quads}
+\end{equation}
+onde $k_r$ é um fator visual ajustável pelo usuário. Também é possível desenhar apenas linhas.
+
+No modo F7, o modelo 3D é centralizado na caixa envolvente e normalizado pela maior extensão $L$: $P'=(P-C)/L$. Cada vaso é transformado em um cilindro poligonal de doze faces laterais e duas tampas. Para o eixo unitário $\mathbf{d}$ são calculados dois vetores perpendiculares $\mathbf{u}$ e $\mathbf{v}$; a seção circular aproximada é
+\begin{equation}
+ Q(\theta)=A+r_v\bigl(\mathbf{u}\cos\theta+\mathbf{v}\sin\theta\bigr).
+ \label{eq:tubo}
+\end{equation}
+O cálculo de vértices e normais da malha é próprio. O teste de profundidade, a iluminação por fonte fixa e o desenho das primitivas são fornecidos pelo OpenGL.
+
+Os raios são normalizados entre $r_{\min}$ e $r_{\max}$ para parametrizar um mapa contínuo RGB que vai de tons azulados a tons mais quentes. A normalização preserva a ordem relativa dos raios; também existe opção de cor uniforme. As Figuras~\ref{fig:arvores} e~\ref{fig:transformacoes2d} apresentam, respectivamente, a visualização 2D e uma demonstração das transformações geométricas no aplicativo.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\linewidth,height=0.42\textheight,keepaspectratio]{01_arvore_2D.png}
+\caption{Visualizador 2D (modo F1): árvore arterial representada com cor e espessura dos vasos associadas ao atributo de raio.}\label{fig:arvores}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\linewidth,height=0.42\textheight,keepaspectratio]{02_transformacoes_2D.png}
+\caption{Demonstração de transformação geométrica no visualizador 2D (modo F1), com mudança de vista e/ou manipulação por rotação, translação e escala.}\label{fig:transformacoes2d}
+\end{figure}
+
+\subsection{Posições do observador e projeções}
+No modo 2D são oferecidas três vistas predefinidas, com rotações de $0^\circ$, $45^\circ$ e $90^\circ$, além de translação e zoom. No modo 3D há quatro vistas: frontal, lateral, superior e isométrica, além de órbita e deslocamento da câmera pelo mouse. A projeção pode ser alternada pela tecla P entre ortográfica e perspectiva, esta última configurada com campo de visão vertical de $45^\circ$. As Figuras~\ref{fig:perspectiva} e~\ref{fig:projecoes} registram as duas projeções, enquanto a Figura~\ref{fig:vistas3d} ilustra outra vista 3D.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\linewidth,height=0.42\textheight,keepaspectratio]{03_arvore_3D_perspectiva.png}
+\caption{Visualização tridimensional (modo F7) com projeção perspectiva.}\label{fig:perspectiva}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\linewidth,height=0.42\textheight,keepaspectratio]{04_arvore_3D_ortografica.png}
+\caption{Visualização tridimensional (modo F7) com projeção ortográfica, para comparação com a projeção perspectiva.}\label{fig:projecoes}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\linewidth,height=0.42\textheight,keepaspectratio]{05_vistas_3D.png}
+\caption{Outra vista predefinida do observador no visualizador 3D (modo F7).}\label{fig:vistas3d}
+\end{figure}
+
+\subsection{Algoritmos didáticos implementados}
+\subsubsection{Bresenham para retas (F2)}
+O procedimento determina as variações $d_x=|x_1-x_0|$ e $d_y=|y_1-y_0|$, mantém uma variável de erro e atualiza as coordenadas inteiras de acordo com os oito octantes. Os pontos inicial e final são incluídos. A rotina \texttt{bresenham} encontra-se em \arquivo{src/algorithms.py} e produz uma sequência explícita de pixels.
+
+\noindent\textbf{Exemplo numérico:} para o segmento $(0,0)\rightarrow(5,2)$, a sequência gerada é
+\begin{equation*}
+ (0,0),~(1,0),~(2,1),~(3,1),~(4,2),~(5,2).
+\end{equation*}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\linewidth,height=0.42\textheight,keepaspectratio]{06_bresenham.png}
+\caption{Demonstração na aplicação da rasterização de um segmento de reta por Bresenham (modo F2).}\label{fig:bresenham}
+\end{figure}
+
+\subsubsection{Preenchimento por Scanline Fill (F3)}
+Para cada scanline que atravessa o centro dos pixels ($y+0{,}5$), calculam-se e ordenam-se as interseções com as arestas não horizontais. O preenchimento é feito entre pares de interseções de acordo com a regra par/ímpar. A regra semiaberta nas extremidades evita a dupla contagem de vértices. O método é demonstrado em polígonos simples, inclusive côncavos (Figura~\ref{fig:scanline}).
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\linewidth,height=0.42\textheight,keepaspectratio]{07_scanline.png}
+\caption{Demonstração do preenchimento de um polígono por Scanline Fill (modo F3).}\label{fig:scanline}
+\end{figure}
+
+\subsubsection{Aliasing e antialiasing (F4)}
+O modo F4 compara a seleção binária dos pixels de Bresenham com um algoritmo de \emph{supersampling} em software. Cada pixel recebe $8\times8=64$ subamostras; a intensidade resultante corresponde à fração de amostras cobertas pela linha de espessura definida. Formalmente,
+\begin{equation}
+ I(x,y)\approx\frac{1}{64}\sum_{i=1}^{8}\sum_{j=1}^{8}c_{ij}(x,y),
+ \quad c_{ij}\in\{0,1\}.
+ \label{eq:ssaa}
+\end{equation}
+No exemplo padrão foram identificados 80 pixels com cobertura estritamente entre zero e um. O sistema também oferece, independentemente dessa demonstração, a possibilidade de ativar MSAA fornecido pelo contexto OpenGL, quando disponível no driver.
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\linewidth,height=0.42\textheight,keepaspectratio]{08_antialiasing.png}
+\caption{Comparação visual entre a rasterização sem suavização e o supersampling $8\times 8$ (modo F4).}\label{fig:aa}
+\end{figure}
+
+\subsubsection{Recorte de segmentos: Cohen--Sutherland e Liang--Barsky (F5)}
+Cohen--Sutherland classifica as extremidades com quatro bits: esquerda, direita, abaixo e acima da janela. Se o OU lógico dos códigos é zero, o segmento é aceito; se o E lógico é não nulo, ele é rejeitado. Os demais casos são sucessivamente intersectados com as bordas.
+
+Liang--Barsky utiliza a forma paramétrica
+\begin{equation}
+ P(t)=P_0+t(P_1-P_0),\qquad 0\leq t\leq1,
+ \label{eq:liang}
+\end{equation}
+e impõe as quatro desigualdades da janela retangular. Os valores válidos de $t$ determinam os pontos de entrada e saída. Diferentemente de Cohen--Sutherland, não depende de códigos de região para decidir as interseções.
+
+\noindent\textbf{Exemplo numérico:} o segmento $(-5,5)\rightarrow(15,5)$, recortado pela janela $[0,10]\times[0,10]$, resulta em $(0,5)\rightarrow(10,5)$ nos dois métodos. Na interface, o modo F5 mostra os segmentos originais e o resultado do recorte lado a lado; a janela utiliza os limites normalizados $[0{,}25,0{,}75]\times[0{,}25,0{,}75]$.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\linewidth,height=0.42\textheight,keepaspectratio]{09_cohen_sutherland.png}
+\caption{Recorte de segmentos da árvore CCO pelo algoritmo de Cohen--Sutherland (modo F5).}\label{fig:recorteretas}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\linewidth,height=0.42\textheight,keepaspectratio]{10_liang_barsky.png}
+\caption{Recorte da mesma cena pelo algoritmo de Liang--Barsky (modo F5).}\label{fig:liangbarsky}
+\end{figure}
+
+O terceiro algoritmo discutido no enunciado é Cyrus--Beck: assim como Liang--Barsky, ele utiliza parametrização, mas trata regiões convexas mais gerais por meio das normais às arestas de recorte. Não foi implementado, pois o trabalho exige Cohen--Sutherland e apenas uma segunda implementação entre Liang--Barsky e Cyrus--Beck.
+
+\subsubsection{Recorte de polígonos: Sutherland--Hodgman (F6)}
+O polígono é percorrido sucessivamente contra as quatro bordas do retângulo de recorte, processando cada aresta pelas transições dentro--dentro, dentro--fora, fora--dentro e fora--fora. As interseções são inseridas quando a aresta atravessa uma borda. A Figura~\ref{fig:recortepoligonos} apresenta o polígono de teste e o resultado.
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\linewidth,height=0.42\textheight,keepaspectratio]{11_sutherland_hodgman.png}
+\caption{Polígono original e resultado obtido por recorte Sutherland--Hodgman (modo F6).}\label{fig:recortepoligonos}
+\end{figure}
+
+O algoritmo de Weiler--Atherton é apropriado a situações nas quais é necessário acompanhar contornos e representar múltiplas regiões, por exemplo em interseções mais complexas e certos casos envolvendo concavidades. Ao contrário do recorte sequencial por semiplanos de Sutherland--Hodgman, ele percorre as fronteiras dos polígonos a partir de pontos de interseção. Sua implementação completa não é obrigatória neste TP1 e, por isso, não faz parte do código entregue.
+
+\section{Resultados e Validação}
+\subsection{Conjuntos de dados processados}
+Os doze arquivos originais foram carregados pelos testes da aplicação. A Tabela~\ref{tab:modelos} resume a quantidade de vértices e segmentos e os intervalos de raios registrados nos conjuntos. Os raios são apresentados nas unidades numéricas do arquivo VTK, sem atribuição de unidade física não especificada pelo conjunto fornecido.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Modelos VTK disponibilizados para o TP1, contagens e intervalos de raios.}\label{tab:modelos}
+\begin{tabular}{llrrcc}
+\toprule
+\textbf{Tipo} & \textbf{Modelo} & \textbf{Pontos} & \textbf{Segmentos} & $r_{\min}$ & $r_{\max}$ \\
+\midrule
+2D & Nterm008 & 16 & 15 & 0,249053 & 0,666765 \\
+2D & Nterm016 & 32 & 31 & 0,227853 & 0,817618 \\
+2D & Nterm032 & 64 & 63 & 0,205788 & 0,980379 \\
+2D & Nterm064 & 128 & 127 & 0,203214 & 1,181367 \\
+2D & Nterm128 & 256 & 255 & 0,145424 & 1,192967 \\
+2D & Nterm256 & 512 & 511 & 0,107389 & 1,193706 \\
+\midrule
+3D & Nterm016 & 32 & 31 & 0,226124 & 0,687011 \\
+3D & Nterm032 & 64 & 63 & 0,213172 & 0,837286 \\
+3D & Nterm064 & 128 & 127 & 0,205228 & 1,017849 \\
+3D & Nterm128 & 256 & 255 & 0,145407 & 1,225849 \\
+3D & Nterm256 & 512 & 511 & 0,119169 & 1,247203 \\
+3D & Nterm512 & 1024 & 1023 & 0,095569 & 1,266555 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Testes automatizados}
+A suíte do projeto foi executada por meio de \texttt{python -m unittest discover -s tests -v}. Foram aprovados 18 testes, cobrindo: leitura dos 12 modelos; oito octantes e segmentos degenerados no Bresenham; preenchimento de polígonos; cobertura fracionária no supersampling; casos determinísticos e aleatórios de recorte; validação de polígonos recortados; e propriedades das bases ortonormais usadas na geometria dos tubos 3D.
+
+A comparação entre Cohen--Sutherland e Liang--Barsky utilizou \textbf{2.000 segmentos pseudoaleatórios} de uma semente fixa. Os resultados concordaram quanto à aceitação/rejeição e quanto às coordenadas retornadas dentro de uma tolerância numérica de testes. Esses ensaios verificam a lógica matemática, mas não demonstram por si só a exibição em um contexto gráfico real.
+
+\subsection{Interatividade e recursos da API}
+Os principais comandos estão resumidos na Tabela~\ref{tab:comandos}. O usuário também pode alternar modelos, girar a árvore, alterar zoom, espessura e mapa de cores. As ações de renderização e efeitos de iluminação requerem hardware/driver compatível com OpenGL legado.
+\begin{table}[htbp]
+\centering\small
+\caption{Roteiro mínimo de demonstração da aplicação.}\label{tab:comandos}
+\begin{tabularx}{\textwidth}{>{\bfseries}l X}
+\toprule
+Comando & Ação \\
+\midrule
+F1 & Visualização 2D e três vistas pelas teclas 1, 2 e 3. \\
+F2 & Rasterização de retas por Bresenham. \\
+F3 & Preenchimento de polígonos por Scanline Fill. \\
+F4 & Comparação com e sem antialiasing (SSAA 8$\times$8). \\
+F5 & Recorte de segmentos; H seleciona Cohen--Sutherland e B Liang--Barsky. \\
+F6 & Recorte de polígonos por Sutherland--Hodgman. \\
+F7 & Visualização 3D; P alterna projeções; 1 a 4 selecionam vistas. \\
+A / D & Modelo ou exemplo anterior / seguinte, conforme o modo. \\
+W / S & Aumentar / reduzir espessura em F1 e F7. \\
+C / T & Alternar coloração e modo de desenho (linhas/tubos) em F1 e F7. \\
+M & Alternar MSAA da API, se disponível. \\
+Mouse & Manipulação da vista e zoom (controles variam entre 2D e 3D). \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Discussão e Limitações}
+O uso dos modelos em 2D possibilita observar os efeitos dos algoritmos de rasterização e recorte de maneira direta, enquanto o modo 3D acrescenta teste de profundidade, normais, iluminação e comparação entre projeções. A geração de geometria dos tubos e os algoritmos clássicos são calculados pelo próprio programa; OpenGL realiza a transformação matricial e o desenho final, e GLFW lida com a interação.
+
+A solução possui limitações deliberadas: (i) o leitor aceita apenas arquivos VTK legados ASCII/POLYDATA com a estrutura esperada; (ii) os exemplos de recorte são bidimensionais, inclusive quando a aplicação oferece uma árvore 3D em outro modo; (iii) Sutherland--Hodgman é demonstrado contra uma janela retangular convexa; (iv) Weiler--Atherton e Cyrus--Beck são discutidos, não implementados; e (v) técnicas avançadas de iluminação e visibilidade do TP2 não fazem parte desta etapa.
+
+\textbf{Validação gráfica:} o responsável pelo projeto confirmou a execução da aplicação no Windows. As figuras incluídas neste artigo devem ser capturas reais obtidas nessa execução, armazenadas na pasta \arquivo{capturas/}. Antes da submissão, é necessário conferir se elas mostram os sete modos, as diferentes vistas em 3D e a comparação entre projeções, verificando também a correspondência entre cada imagem, sua legenda e os resultados descritos. Os testes automatizados verificam aspectos matemáticos, mas não substituem essa conferência visual.
+
+\section{Conclusão}
+Foi construída uma aplicação modular de Computação Gráfica para visualizar árvores arteriais CCO em 2D e 3D e demonstrar algoritmos clássicos de rasterização, antialiasing e recorte. O código implementa diretamente os métodos exigidos e separa as operações matemáticas do backend GLFW/OpenGL. A leitura dos doze modelos e os 18 testes automatizados produziram resultados consistentes com os exemplos e invariantes verificados.
+
+A finalização da entrega requer revisar as capturas de execução real, conferir a documentação e produzir a apresentação em Beamer. O sistema pode servir de base para estudos posteriores de iluminação, transparência e outros efeitos tridimensionais.
+
+\section*{Nota sobre autoria e reprodutibilidade}
+A autoria indicada no cabeçalho foi extraída do rascunho fornecido. Antes da submissão, conferir nomes completos dos integrantes, e-mails, versões das dependências e resultados das capturas. Os algoritmos clássicos e a infraestrutura estão identificados por arquivo no código-fonte; as figuras do artigo correspondem às capturas reais do programa armazenadas na pasta \arquivo{capturas/}; antes da submissão, conferir se todas correspondem às legendas e aos modos da aplicação.
+
+\begin{thebibliography}{9}
+\bibitem{enunciado} QUEIROZ, Rafael Alves Bonfim de. \emph{BCC327 -- Computação Gráfica: Trabalho Prático 1 -- Visualização Geométrica, Rasterização e Recorte de Árvores Arteriais CCO}. Universidade Federal de Ouro Preto, 2026.2.
+\bibitem{schreiner1993} SCHREINER, W.; BUXBAUM, P. F. Computer-optimization of vascular trees. \emph{IEEE Transactions on Biomedical Engineering}, v. 40, n. 5, p. 482--491, 1993.
+\bibitem{foley} FOLEY, J. D.; VAN DAM, A.; FEINER, S. K.; HUGHES, J. F. \emph{Computer Graphics: Principles and Practice}. 2. ed. Addison-Wesley, 1990.
+\bibitem{vtk} SCHROEDER, W.; MARTIN, K.; LORENSEN, B. \emph{The Visualization Toolkit: An Object-Oriented Approach to 3D Graphics}. 4. ed. Kitware, 2006.
+\bibitem{opengl} KHRONOS GROUP. \emph{OpenGL -- Graphics and Graphics Hardware}. Documentação e especificações disponíveis em \url{https://www.khronos.org/opengl/}.
+\end{thebibliography}
+\end{document}

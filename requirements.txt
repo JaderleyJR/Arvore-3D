@@ -1,0 +1,3 @@
+# Python >= 3.10; o processamento dos dados e algoritmos usa apenas a biblioteca padrão.
+glfw>=2.7,<3.0
+PyOpenGL>=3.1.7,<4.0
